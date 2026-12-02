@@ -153,6 +153,14 @@ impl PanState {
     }
 }
 
+fn is_in_button(doc: &BaseDocument, node_id: NodeId) -> bool {
+    std::iter::successors(Some(node_id), |&id| doc.nodes[id].parent).any(|id| {
+        doc.nodes[id]
+            .element_data()
+            .is_some_and(|el| el.is_button())
+    })
+}
+
 /// Compute which axes a touch pan gesture starting on `node_id` is allowed to scroll, according to
 /// the `touch-action` property.
 ///
@@ -223,7 +231,10 @@ pub(crate) fn handle_pointermove(
         if dx.abs() > 2.0 || dy.abs() > 2.0 {
             match event.id.kind() {
                 PointerKind::Mouse | PointerKind::Pen => {
-                    if let Some(mousedown_node_id) = doc.mousedown_node_id {
+                    // As in browsers, a selection can cross a button but not start inside one
+                    if let Some(mousedown_node_id) = doc.mousedown_node_id
+                        && !is_in_button(doc, mousedown_node_id)
+                    {
                         let node = &doc.nodes[mousedown_node_id];
                         if let Some(style) = node.primary_styles() {
                             let user_select = style.clone_user_select();
