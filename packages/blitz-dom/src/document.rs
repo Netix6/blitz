@@ -3110,6 +3110,19 @@ impl BaseDocument {
             .copied()
     }
 
+    /// Whether a node's text is `user-select: none`: the value of its nearest inclusive
+    /// ancestor that isn't `auto` (css-ui-4 used value)
+    fn is_unselectable(&self, node_id: NodeId) -> bool {
+        let mut maybe_id = Some(node_id);
+        while let Some(node) = maybe_id.and_then(|id| self.get_node(id)) {
+            match node.primary_styles().map(|style| style.clone_user_select()) {
+                Some(UserSelect::Auto) | None => maybe_id = node.parent,
+                Some(user_select) => return user_select == UserSelect::None,
+            }
+        }
+        false
+    }
+
     /// Check if there is an active (non-empty) text selection
     pub fn has_text_selection(&self) -> bool {
         self.text_selection.is_active()
@@ -3188,7 +3201,7 @@ impl BaseDocument {
                 .offset
                 .max(self.text_selection.focus.offset);
 
-            if start == end {
+            if start == end || self.is_unselectable(anchor_node) {
                 return Vec::new();
             }
             return vec![(anchor_node, start, end)];
@@ -3229,6 +3242,9 @@ impl BaseDocument {
             let Some(node) = self.get_node(node_id) else {
                 continue;
             };
+            if self.is_unselectable(node_id) {
+                continue;
+            }
             let Some(element_data) = node.element_data() else {
                 continue;
             };
